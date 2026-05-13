@@ -36,7 +36,7 @@ function isQuery(s) {
   return typeof s === "string" && s.trim().length >= 2 && s.length < 200;
 }
 
-async function fetchAxis(axis, payload, timeoutMs) {
+async function fetchAxis(axis, payload, timeoutMs, paymentHeader) {
   const start = Date.now();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -44,7 +44,7 @@ async function fetchAxis(axis, payload, timeoutMs) {
   try {
     const r = await fetch(axis.url, {
       method: "POST",
-      headers: { "content-type": "application/json", "user-agent": "research-meta-mcp/0.1.0" },
+      headers: { "content-type": "application/json", ...(paymentHeader ? { "x-payment": paymentHeader } : {}), "user-agent": "research-meta-mcp/0.1.0" },
       body: JSON.stringify(axis.body(payload)),
       signal: controller.signal,
     });
@@ -73,7 +73,7 @@ async function fetchAxis(axis, payload, timeoutMs) {
   };
 }
 
-export async function buildResearchSurvey({ query, timeoutMs }) {
+export async function buildResearchSurvey({ query, timeoutMs, paymentHeader }) {
   if (!isQuery(query)) {
     const e = new Error("`query` is required (research topic / keyword string, ≥2 chars)");
     e.status = 400;
@@ -82,7 +82,7 @@ export async function buildResearchSurvey({ query, timeoutMs }) {
   const t = Number(timeoutMs) || 8000;
   const payload = { query };
   const t0 = Date.now();
-  const settled = await Promise.allSettled(AXES.map((a) => fetchAxis(a, payload, t)));
+  const settled = await Promise.allSettled(AXES.map((a) => fetchAxis(a, payload, t, paymentHeader)));
   const axes = {};
   let okCount = 0;
   for (const r of settled) {
@@ -108,7 +108,7 @@ export async function buildResearchSurvey({ query, timeoutMs }) {
     timeout_ms_per_axis: t,
     axes,
     note:
-      "v0.1 fan-out captures upstream 402 envelopes (per-axis source_url + ok=false). Settle X-PAYMENT against each source_url for live data; v0.2 wires meta-payment-passthrough.",
+      "v0.1 fan-out captures upstream 402 envelopes (per-axis source_url + ok=false). Settle X-PAYMENT against each source_url for live data; v0.2 forwards caller X-PAYMENT to upstream MT services when present.",
   };
 }
 
